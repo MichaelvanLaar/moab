@@ -60,11 +60,17 @@ pnpm add @astrojs/cloudflare    # for DEPLOY_TARGET=cloudflare
 ## Deployment
 
 Primary target: a Linux VPS behind Caddy. The GitHub Actions workflow
-in `.github/workflows/deploy-vps.yml` runs on every push to `main`
-(and can be triggered manually via `workflow_dispatch`), builds
-statically, and rsyncs `dist/` over SSH. It expects these repository
-secrets: `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `SSH_HOST`, `SSH_USER`,
-`DEPLOY_PATH`, `SITE_URL`.
+in `.github/workflows/deploy-vps.yml` builds statically and rsyncs
+`dist/` over SSH.
+
+**The VPS deploy is opt-in.** To deploy on every push to `main`, set the
+repository variable `DEPLOY_VPS` to `true` (Settings → Secrets and
+variables → Actions → Variables) and add these repository secrets:
+`SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `SSH_HOST`, `SSH_USER`,
+`DEPLOY_PATH`, `SITE_URL`. Without the variable, pushes to `main` skip
+the deploy, so projects that deploy elsewhere don't get a failing check.
+A manual run (`workflow_dispatch`) always proceeds. If any secret is
+missing, the job fails early and names the missing ones.
 
 Caddy fragments live in `deploy/` and expect your central Caddyfile to
 already define these snippets: `common_config`, `security_headers`,
@@ -84,7 +90,9 @@ same VPS. On `opened`, `synchronize`, and `reopened` events it builds
 statically and rsyncs `dist/` to `/var/www/previews/pr-<number>/`, then
 sticky-comments the preview URL on the PR. When the PR is closed (merged
 or not), the cleanup job removes that directory. It reuses the same SSH
-secrets as the main deploy workflow.
+secrets as the main deploy workflow (`DEPLOY_VPS` is not needed here).
+If any of the four `SSH_*` secrets is missing, as on fork and Dependabot
+PRs, the preview jobs are skipped instead of failing.
 
 Before using it, edit the `PREVIEW_URL` / `SITE_URL` host in
 `deploy-preview.yml` (currently `preview-<N>.example.com`) and configure

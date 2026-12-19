@@ -11,10 +11,43 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    # Opt-in: set the repository variable DEPLOY_VPS=true to deploy on push
+    # to main. Projects created from this template that deploy elsewhere
+    # (e.g. Cloudflare) stay quiet. A manual run always proceeds, so missing
+    # secrets still surface as a readable error.
+    if: vars.DEPLOY_VPS == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       SITE_URL: ${{ secrets.SITE_URL }}
     steps:
+      # Fail fast with a readable error instead of an obscure env-schema or
+      # ssh usage error further down. Values are only tested for emptiness.
+      - name: Check required secrets
+        env:
+          # SITE_URL comes from the job-level env above.
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          missing=()
+          for name in SITE_URL SSH_PRIVATE_KEY SSH_KNOWN_HOSTS SSH_USER SSH_HOST DEPLOY_PATH; do
+            if [ -z "${!name}" ]; then
+              missing+=("$name")
+              echo "::error title=Missing secret::Repository secret $name is not set."
+            fi
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            {
+              echo "### VPS deploy not configured"
+              echo
+              echo "Set these repository secrets (Settings → Secrets and variables → Actions):"
+              printf -- '- `%s`\n' "${missing[@]}"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4

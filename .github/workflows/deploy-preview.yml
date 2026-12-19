@@ -9,8 +9,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Secrets can't be referenced in a job-level `if`, so a tiny gate job
+  # checks them and exposes the result. Without all four SSH_* secrets
+  # (unconfigured repo, or a fork PR) the preview jobs are skipped instead
+  # of failing.
+  check-secrets:
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - id: check
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          missing=()
+          for name in SSH_PRIVATE_KEY SSH_KNOWN_HOSTS SSH_USER SSH_HOST; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ ${#missing[@]} -eq 0 ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Preview deploy skipped: missing repository secrets: ${missing[*]}"
+          fi
+
   deploy:
-    if: github.event.action != 'closed'
+    needs: check-secrets
+    if: github.event.action != 'closed' && needs.check-secrets.outputs.configured == 'true'
     runs-on: ubuntu-latest
     env:
       PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -54,7 +82,8 @@ jobs:
             Preview deployed: ${{ env.PREVIEW_URL }}
 
   cleanup:
-    if: github.event.action == 'closed'
+    needs: check-secrets
+    if: github.event.action == 'closed' && needs.check-secrets.outputs.configured == 'true'
     runs-on: ubuntu-latest
     env:
       DEPLOY_PATH: /var/www/previews/pr-${{ github.event.pull_request.number }}
