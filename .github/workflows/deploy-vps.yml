@@ -11,6 +11,11 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    # Opt-in: set the repository variable DEPLOY_VPS=true to deploy on push
+    # to main. Projects created from this template that deploy elsewhere
+    # (e.g. Cloudflare) stay quiet. A manual run always proceeds, so missing
+    # secrets still surface as a readable error.
+    if: vars.DEPLOY_VPS == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       SITE_URL: ${{ secrets.SITE_URL }}
@@ -19,7 +24,7 @@ jobs:
       # ssh usage error further down. Values are only tested for emptiness.
       - name: Check required secrets
         env:
-          SITE_URL: ${{ secrets.SITE_URL }}
+          # SITE_URL comes from the job-level env above.
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           SSH_USER: ${{ secrets.SSH_USER }}

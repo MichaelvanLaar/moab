@@ -25,11 +25,15 @@ jobs:
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
         run: |
-          if [ -n "$SSH_PRIVATE_KEY" ] && [ -n "$SSH_KNOWN_HOSTS" ] && [ -n "$SSH_USER" ] && [ -n "$SSH_HOST" ]; then
+          missing=()
+          for name in SSH_PRIVATE_KEY SSH_KNOWN_HOSTS SSH_USER SSH_HOST; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ ${#missing[@]} -eq 0 ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Preview deploy skipped: SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS, SSH_USER and SSH_HOST must all be set as repository secrets."
+            echo "::notice::Preview deploy skipped: missing repository secrets: ${missing[*]}"
           fi
 
   deploy:
